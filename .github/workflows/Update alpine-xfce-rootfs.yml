@@ -23,25 +23,37 @@ jobs:
           mkdir -p work/rootfs out work/localsend
           curl -fL "https://github.com/suncekingi-gif/Pmos/releases/download/riva-final/pmos-alpine-rootfs.tar.gz" -o work/pmos-alpine-rootfs.tar.gz
           sudo tar -xzpf work/pmos-alpine-rootfs.tar.gz -C work/rootfs
-          LS_TAG=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/localsend/localsend/releases/latest | awk -F'/' '{print $NF}')
-          LS_VER="${LS_TAG#v}"
-          curl -fL "https://github.com/localsend/localsend/releases/download/${LS_TAG}/LocalSend-${LS_VER}-linux-arm64.tar.gz" -o work/localsend.tar.gz
-          tar -xzf work/localsend.tar.gz -C work/localsend
+
+          LS_URL=$(curl -sSL "https://api.github.com/repos/localsend/localsend/releases" \
+            | jq -r '.[].assets[]?.browser_download_url' \
+            | grep -iE 'linux.*(arm64|aarch64).*\.tar\.gz$' \
+            | head -n 1 || true)
+
+          if [ -n "$LS_URL" ]; then
+            echo "Downloading LocalSend from: $LS_URL"
+            curl -fL "$LS_URL" -o work/localsend.tar.gz
+            tar -xzf work/localsend.tar.gz -C work/localsend
+          else
+            echo "No linux arm64 tar.gz asset found, skipping LocalSend bundle"
+          fi
       - name: Clean caches and install LocalSend
         run: |
           sudo rm -rf work/rootfs/mnt/pmbootstrap/ccache work/rootfs/mnt/pmbootstrap/rust work/rootfs/var/cache/fontconfig/* work/rootfs/var/cache/swcatalog/* work/rootfs/var/cache/apk/*
-          sudo mkdir -p work/rootfs/opt/localsend work/rootfs/usr/local/bin work/rootfs/usr/share/applications
-          sudo cp -a work/localsend/. work/rootfs/opt/localsend/
-          BIN_REL=$(cd work/rootfs && find opt/localsend -maxdepth 2 -type f -executable -name "*localsend*" | head -n 1)
-          sudo ln -sf "/$BIN_REL" work/rootfs/usr/local/bin/localsend
-          sudo tee work/rootfs/usr/share/applications/localsend.desktop > /dev/null <<EOF
+          BIN_REL=$(cd work/localsend && find . -maxdepth 3 -type f -executable \( -iname "*localsend*" -o -iname "*LocalSend*" \) | head -n 1 || true)
+          if [ -n "$BIN_REL" ]; then
+            CLEAN_BIN="${BIN_REL#./}"
+            sudo mkdir -p work/rootfs/opt/localsend work/rootfs/usr/local/bin work/rootfs/usr/share/applications
+            sudo cp -a work/localsend/. work/rootfs/opt/localsend/
+            sudo ln -sf "/opt/localsend/${CLEAN_BIN}" work/rootfs/usr/local/bin/localsend
+            sudo tee work/rootfs/usr/share/applications/localsend.desktop > /dev/null <<EOF
           [Desktop Entry]
           Name=LocalSend
-          Exec=/$BIN_REL
+          Exec=/opt/localsend/${CLEAN_BIN}
           Icon=/opt/localsend/data/flutter_assets/assets/img/logo-512.png
           Type=Application
           Categories=Network;FileTransfer;
           EOF
+          fi
       - name: Customize rootfs in ARM64 chroot
         run: |
           ROOTFS="work/rootfs"
