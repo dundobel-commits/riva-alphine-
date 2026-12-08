@@ -66,7 +66,7 @@ jobs:
           #!/bin/sh
           set -eux
 
-          apk update
+          apk update --allow-untrusted || true
 
           REMOVE_PKGS="
             postmarketos-ui-phosh
@@ -104,11 +104,11 @@ jobs:
 
           for p in $REMOVE_PKGS; do
             if apk info -e "$p" >/dev/null 2>&1; then
-              apk del "$p" || true
+              apk del --allow-untrusted "$p" || true
             fi
           done
 
-          apk add --no-cache \
+          apk add --no-cache --allow-untrusted \
             xorg-server \
             xf86-video-fbdev \
             xf86-input-libinput \
@@ -192,38 +192,4 @@ jobs:
           chmod +x /usr/local/bin/disable-ghost-touch.sh
 
           if [ -d /etc/local.d ]; then
-            cp /usr/local/bin/disable-ghost-touch.sh /etc/local.d/disable-ghost-touch.start
-            chmod +x /etc/local.d/disable-ghost-touch.start
-            rc-update add local default 2>/dev/null || true
-          fi
-
-          chattr -i /etc/resolv.conf 2>/dev/null || true
-          rm -f /etc/resolv.conf
-          printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\n" > /etc/resolv.conf
-          chattr +i /etc/resolv.conf 2>/dev/null || chmod 444 /etc/resolv.conf
-
-          if [ -d /etc/NetworkManager/conf.d ]; then
-            cat <<'NM' > /etc/NetworkManager/conf.d/99-static-dns.conf
-          [main]
-          dns=none
-          NM
-          fi
-
-          rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
-          SH_EOF
-
-          sudo chmod +x "$ROOTFS/tmp/customize-rootfs.sh"
-          sudo chroot "$ROOTFS" /bin/sh /tmp/customize-rootfs.sh
-          sudo rm -f "$ROOTFS/tmp/customize-rootfs.sh"
-          for d in dev/pts dev proc sys; do
-            sudo umount -lf "$ROOTFS/$d" || true
-          done
-      - name: Repack rootfs archive
-        run: |
-          sudo tar -czpf out/pmos-alpine-rootfs-mod.tar.gz -C work/rootfs .
-          ls -lh out/pmos-alpine-rootfs-mod.tar.gz
-      - name: Upload rootfs artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: riva-alpine-xfce4-rootfs
-          path: out/pmos-alpine-rootfs-mod.tar.gz
+            cp /usr/local/bin/
